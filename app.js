@@ -479,10 +479,10 @@ async function fetchNearbyJson(url) {
   }
 }
 async function resolveLocation(query) {
-  const coordinates = query.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
-  if (coordinates) {
-    const lat = Number(coordinates[1]);
-    const lng = Number(coordinates[2]);
+  const coordinateMatch = query.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (coordinateMatch) {
+    const lat = Number(coordinateMatch[1]);
+    const lng = Number(coordinateMatch[2]);
     if (Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error("Enter valid coordinates, such as 40.7, -74.0.");
     return { lat, lng, label: query };
   }
@@ -490,11 +490,11 @@ async function resolveLocation(query) {
   url.search = new URLSearchParams({ lang: "en", limit: "1", q: query });
   const matches = await fetchNearbyJson(url);
   const feature = matches.features?.[0];
-  const coordinates = feature?.geometry?.coordinates;
-  if (!coordinates) throw new Error("We couldn't find that location. Try a nearby city or address.");
+  const featureCoordinates = feature?.geometry?.coordinates;
+  if (!featureCoordinates) throw new Error("We couldn't find that location. Try a nearby city or address.");
   const properties = feature.properties || {};
   const label = [properties.name, properties.city, properties.state, properties.country].filter(Boolean).join(", ");
-  return { lat: Number(coordinates[1]), lng: Number(coordinates[0]), label: label || query };
+  return { lat: Number(featureCoordinates[1]), lng: Number(featureCoordinates[0]), label: label || query };
 }
 function distanceKm(start, end) {
   const radians = (degrees) => degrees * Math.PI / 180;

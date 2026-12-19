@@ -1,22 +1,22 @@
 # Trip.com — nearby places prototype
 
-A responsive, browser-run prototype for the Trip.com tourist and place-owner flows. No build tools or package installation are needed: open `index.html` in a browser or serve this folder from a local web server.
+A responsive, browser-run prototype for tourist and place-owner flows. No build tools or package installation are needed: open `index.html` or serve this folder from a local web server.
 
 ## What works in the demo
 
-- Choose a tourist or place-owner account, log in, or create an account with profile and business details.
+- Choose a tourist or place-owner account, log in, or sign up with profile and business details.
 - Email verification is represented by a **demo-only code (`246810`)**. No email is sent.
-- Tourist discovery, browser geolocation permission, place details, category/group/party-size/price filters, favorites, visit history, reviews, and Google Maps directions.
-- Place-owner opening hours, open/closed state, location, ticket price, and visitor count.
-- Account and activity data persist in browser `localStorage` on that device.
-- Owner listings created in the demo appear in tourist discovery; a visit is counted after the tourist confirms they reached the place.
+- Tourists can search by city/address or select **Use my location** to find nearby places, then browse details and filter by place type, group, party size, and ticket price.
+- Favorites, visit history, reviews, and Google Maps directions.
+- Place owners can manage hours, open/closed status, location, ticket price, and visitor counts.
+- Account and activity data persist in browser `localStorage` on that device. Owner listings appear in tourist discovery; a visit is counted after the tourist confirms they reached the place.
 
-## Google Places
+## Nearby places and maps
 
-The site starts with clearly labeled sample places. Sample entries are not real nearby listings; their Maps buttons open a Google Maps search rather than claiming exact coordinates. To use live Google listings, sign in as an owner, open **My profile → Configure Google Maps**, and provide a Google Maps JavaScript API key with **Maps JavaScript API** and **Places API (New)** enabled. Restrict the key to your site origin and the required APIs. Search a location or use your current location to fetch nearby attractions, ratings, visitor counts, and Google Maps directions. Browser location access generally requires `localhost` or HTTPS.
+Nearby discovery uses the public [Photon](https://photon.komoot.io/) geocoding/search service and [OpenStreetMap](https://www.openstreetmap.org/) data. No Google Maps API key is needed. Browser geolocation requires the tourist's permission and usually a secure context (`localhost` or HTTPS). If location access is unavailable, enter a city, address, or latitude/longitude.
 
-Google Place results do not provide reliable ticket prices or a complete visitor-density/opening-time feed for every location. Those values are labeled as estimates or venue-check details rather than presented as verified facts.
+Google Maps is only opened for directions after a tourist chooses **Visit now**. OpenStreetMap listings do not reliably include ratings, ticket prices, opening hours, or visitor levels; unavailable details are labeled as such and should be confirmed with the venue. Sample recommendations are illustrative, not verified nearby listings.
 
 ## Before production
 
-This is a front-end prototype, not a production service. Replace local storage and the demo verification code with a backend database, secure password hashing and sessions, and a real email-verification provider. Keep Google API keys restricted, add server-side authorization and validation, and review applicable privacy and location-data requirements before collecting real user information.
+This is a front-end prototype, not a production service. Replace local storage and the demo verification code with a backend database, secure password hashing and sessions, and a real email-verification provider. Review the Photon and OpenStreetMap services' usage policies, and applicable privacy and location-data requirements before collecting real user information.

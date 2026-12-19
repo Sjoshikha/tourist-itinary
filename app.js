@@ -5,8 +5,19 @@ const STORAGE = {
   favorites: "tripcom_favorites",
   reviews: "tripcom_reviews",
   owner: "tripcom_owner",
-  mapsKey: "tripcom_maps_key",
 };
+
+const nearbyCategories = [
+  { query: "attraction", tag: "tourism:attraction", category: "Local attraction" },
+  { query: "museum", tag: "tourism:museum", category: "History & culture" },
+  { query: "gallery", tag: "tourism:gallery", category: "Art & culture" },
+  { query: "viewpoint", tag: "tourism:viewpoint", category: "Scenic viewpoint" },
+  { query: "park", tag: "leisure:park", category: "Nature & gardens" },
+  { query: "garden", tag: "leisure:garden", category: "Nature & gardens" },
+  { query: "zoo", tag: "tourism:zoo", category: "Family attractions" },
+  { query: "castle", tag: "historic:castle", category: "History & culture" },
+];
+const nearbyRadiusKm = 10;
 
 const demoPlaces = [
   {
@@ -62,8 +73,7 @@ let activePlace = null;
 let selectedReviewRating = 0;
 let toastTimer;
 let activeFilters = { people: "any", group: "any", maxPrice: 100, type: "any" };
-let googlePlaces = null;
-let googlePlacesEnabled = false;
+let nearbyPlaces = null;
 let reviewPromptScheduled = false;
 
 function readStore(key, fallback) {
@@ -128,7 +138,7 @@ function userVisits() {
   return getVisits().filter((visit) => visit.email === email);
 }
 function userFavorites() { return readStore(STORAGE.favorites, []); }
-function allPlaces() { return [...(googlePlaces || demoPlaces), ...registeredOwnerPlaces()]; }
+function allPlaces() { return [...(nearbyPlaces ?? demoPlaces), ...registeredOwnerPlaces()]; }
 function escapeHtml(text = "") {
   return String(text).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 }
@@ -176,7 +186,6 @@ function startSession(user) {
   $("#appShell").classList.remove("hidden");
   setIdentity();
   renderPage("home");
-  loadGooglePlacesIfConfigured();
 }
 function setIdentity() {
   const displayName = currentUser?.firstName || "Guest";
@@ -303,6 +312,10 @@ function renderPlaceCard(place) {
   const open = isOpen(place);
   const statusText = open === null ? "Hours unavailable" : open ? "Open now" : "Closed now";
   const hoursText = open === null ? "Confirm with venue" : open ? (place.close === "All day" ? "Open all day" : `Until ${formatTime(place.close)}`) : `Opens ${formatTime(place.open)}`;
+  const ratingText = Number(place.rating || 0) > 0
+    ? `<span class="star">★</span>${Number(place.rating).toFixed(1)}`
+    : `<span class="star">☆</span>New`;
+  const reviewText = Number(place.reviews || 0) > 0 ? `♧ ${Number(place.reviews).toLocaleString()}` : "No reviews";
   return `<article class="place-card">
     <div class="place-image-wrap">
       <img class="place-image" src="${escapeHtml(place.image)}" alt="${escapeHtml(place.name)}" loading="lazy" />
@@ -310,9 +323,9 @@ function renderPlaceCard(place) {
       <button class="favorite-button ${favorite ? "is-favorite" : ""}" data-favorite="${escapeHtml(place.id)}" aria-label="${favorite ? "Remove from" : "Add to"} favorites">${favorite ? "♥" : "♡"}</button>
     </div>
     <div class="place-body">
-      <div class="place-title-line"><h3>${escapeHtml(place.name)}</h3><span class="rating"><span class="star">★</span>${Number(place.rating || 0).toFixed(1)}</span></div>
+      <div class="place-title-line"><h3>${escapeHtml(place.name)}</h3><span class="rating">${ratingText}</span></div>
       <p class="place-location">${escapeHtml(place.address || "Nearby")}</p>
-      <div class="place-meta"><span class="${open === null ? "" : open ? "status-open" : "status-closed"}">● ${statusText}</span><span>◷ ${hoursText}</span><span>♧ ${Number(place.reviews || 0).toLocaleString()}</span></div>
+      <div class="place-meta"><span class="${open === null ? "" : open ? "status-open" : "status-closed"}">● ${statusText}</span><span>◷ ${hoursText}</span><span>${reviewText}</span></div>
       <div class="place-card-footer"><span class="ticket-price"><strong>${placePrice(place)}</strong> / person</span><button class="details-link" data-place="${escapeHtml(place.id)}">Explore place <span>→</span></button></div>
     </div>
   </article>`;
@@ -331,26 +344,31 @@ function renderHome() {
         <button class="button button-dark button-search" type="submit">Find places <span>→</span></button>
       </form>
     </section>
-    <div class="section-heading"><div><h2>Little places, big memories</h2><p id="placeSubheading">${googlePlaces ? "Real places from Google Places near your location" : "Hand-picked ideas to get you started · Demo places"}</p></div><span class="result-count" id="resultCount"></span></div>
+    <div class="section-heading"><div><h2>Little places, big memories</h2><p id="placeSubheading">${nearbyPlaces === null ? "Sample ideas · Use your location to find real nearby places" : "Nearby places from OpenStreetMap"}</p></div><span class="result-count" id="resultCount"></span></div>
     <div class="places-grid" id="placesGrid"></div>
     <div id="noPlaces" class="empty-state hidden"><strong>No matches just yet.</strong>Try widening your filters or changing your search.</div>
     <button class="filter-fab" id="filterFab">☷ <span>Filter places</span></button>
     <div class="filter-panel hidden" id="filterPanel"></div>`;
   $("#pageContent").innerHTML = content;
   renderPlaces();
-  $("#locationForm").addEventListener("submit", (event) => {
+  $("#locationForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     const location = $("#locationInput").value.trim();
     if (!location) { showToast("Enter a city or address to search."); return; }
-    writeStore("tripcom_location", location);
-    showToast(googlePlacesEnabled ? `Showing nearby places for ${location}.` : `Showing sample places for ${location}. Add a Google Maps key for live results.`);
-    if (googlePlacesEnabled && window.google?.maps?.Geocoder) {
-      new google.maps.Geocoder().geocode({ address: location }, (results, status) => {
-        if (status === "OK" && results[0]) searchGooglePlaces(results[0].geometry.location);
-        else if (status !== "ZERO_RESULTS") showToast("We couldn't find that location. Try a nearby city or address.");
-      });
-    } else {
-      $$(".place-location").forEach((node) => { if (!node.textContent.includes("·")) node.textContent = location; });
+    const searchButton = $("#locationForm button[type=submit]");
+    searchButton.disabled = true;
+    searchButton.textContent = "Searching nearby…";
+    try {
+      const center = await resolveLocation(location);
+      await loadNearbyPlaces(center);
+      $("#locationInput").value = center.label || location;
+    } catch (error) {
+      console.error("Nearby place search failed.", error);
+      $("#placeSubheading").textContent = "Nearby search is unavailable right now. Sample ideas remain below.";
+      showToast(error.message || "Nearby places couldn't be loaded. Please try again.");
+    } finally {
+      searchButton.disabled = false;
+      searchButton.innerHTML = "Find places <span>→</span>";
     }
   });
   $("#useLocation").addEventListener("click", useCurrentLocation);
@@ -417,29 +435,27 @@ function toggleFilters() {
 
 function useCurrentLocation() {
   if (!navigator.geolocation) { showToast("Your browser doesn't support location access. Enter a city instead."); return; }
-  $("#useLocation").disabled = true;
-  $("#useLocation").textContent = "Finding you…";
+  const button = $("#useLocation");
+  button.disabled = true;
+  button.textContent = "Finding you…";
   navigator.geolocation.getCurrentPosition(
-    (position) => {
-      const location = { lat: position.coords.latitude, lng: position.coords.longitude };
-      writeStore("tripcom_coordinates", location);
-      if (googlePlacesEnabled) {
-        searchGooglePlaces(new google.maps.LatLng(location.lat, location.lng));
-        if (window.google.maps.Geocoder) {
-          new google.maps.Geocoder().geocode({ location }, (results, status) => {
-            if (status === "OK" && results?.[0] && $("#locationInput")) $("#locationInput").value = results[0].formatted_address;
-          });
-        }
-      } else {
-        $("#locationInput").value = `${location.lat.toFixed(3)}, ${location.lng.toFixed(3)}`;
-        showToast("Location found. Showing sample places; add a Google Maps key for live nearby results.");
+    async (position) => {
+      const center = { lat: position.coords.latitude, lng: position.coords.longitude };
+      $("#locationInput").value = "Near your location";
+      try {
+        await loadNearbyPlaces(center);
+      } catch (error) {
+        console.error("Could not load places near the current location.", error);
+        $("#placeSubheading").textContent = "Nearby search is unavailable right now. Sample ideas remain below.";
+        showToast(error.message || "Nearby places couldn't be loaded. Please try again.");
+      } finally {
+        button.disabled = false;
+        button.innerHTML = "◎ Use my location";
       }
-      $("#useLocation").disabled = false;
-      $("#useLocation").innerHTML = "◎ Use my location";
     },
     (error) => {
-      $("#useLocation").disabled = false;
-      $("#useLocation").innerHTML = "◎ Use my location";
+      button.disabled = false;
+      button.innerHTML = "◎ Use my location";
       if (error.code === error.PERMISSION_DENIED) showToast("Location permission was denied. You can enter a city or address instead.");
       else if (error.code === error.POSITION_UNAVAILABLE) showToast("Your location is unavailable right now. Try entering a city instead.");
       else showToast("Location request timed out. Please try again.");
@@ -447,69 +463,113 @@ function useCurrentLocation() {
     { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 },
   );
 }
-function loadGooglePlacesIfConfigured() {
-  const key = readStore(STORAGE.mapsKey, "");
-  if (!key || window.google?.maps?.places) {
-    if (window.google?.maps?.places) googlePlacesEnabled = true;
-    return;
-  }
-  if ($("#googleMapsScript")) return;
-  const script = document.createElement("script");
-  script.id = "googleMapsScript";
-  script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places&v=weekly`;
-  script.async = true;
-  script.onload = () => {
-    googlePlacesEnabled = true;
-    $("#placeSubheading") && ($("#placeSubheading").textContent = "Google Places data · Search a location to see nearby attractions");
-  };
-  script.onerror = () => showToast("Google Maps couldn't load. Check your API key and enabled APIs in Profile.");
-  document.head.appendChild(script);
-}
-async function searchGooglePlaces(center) {
-  if (!window.google?.maps?.places?.Place) { showToast("Google Places isn't ready yet. Please try again."); return; }
-  const centerPoint = center instanceof google.maps.LatLng ? center : new google.maps.LatLng(center.lat, center.lng);
-  const request = {
-    fields: ["id", "displayName", "formattedAddress", "location", "rating", "userRatingCount", "priceLevel", "photos", "regularOpeningHours", "primaryTypeDisplayName", "types"],
-    locationRestriction: { center: centerPoint, radius: 25000 },
-    includedTypes: ["tourist_attraction", "museum", "park", "art_gallery"],
-    maxResultCount: 20,
-    rankPreference: google.maps.places.SearchNearbyRankPreference.POPULARITY,
-  };
+async function fetchNearbyJson(url) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    const { places } = await google.maps.places.Place.searchNearby(request);
-    googlePlaces = places.map((place) => {
-      const photo = place.photos?.[0];
-      const day = new Date().getDay();
-      const today = place.regularOpeningHours?.periods?.find((period) => period.open?.day === day);
-      const formatGoogleTime = (time) => time ? `${String(time.hour || 0).padStart(2, "0")}:${String(time.minute || 0).padStart(2, "0")}` : "All day";
-      return {
-        id: place.id,
-        name: place.displayName || "Nearby place",
-        category: place.primaryTypeDisplayName?.text || "Local attraction",
-        address: place.formattedAddress || "Nearby",
-        rating: place.rating || 0,
-        reviews: place.userRatingCount || 0,
-        price: null,
-        open: today ? formatGoogleTime(today.open) : null,
-        close: today ? formatGoogleTime(today.close) : null,
-        openNow: place.isOpen(),
-        busiest: "Check current visitor patterns",
-        image: photo ? photo.getURI({ maxWidth: 1000, maxHeight: 700 }) : demoPlaces[0].image,
-        description: `${place.displayName || "This local attraction"} is a nearby place to explore. Check Google Maps for current visitor information and directions.`,
-        highlights: ["📍 Google Places listing", "⭐ " + (place.rating || "New") + " rating", "🎟 Check with the venue"],
-        location: place.location ? { lat: place.location.lat(), lng: place.location.lng() } : center,
-        group: "any",
-        maxPeople: null,
-        google: true,
-      };
-    });
-    renderPlaces();
-    $("#placeSubheading").textContent = "Nearby attractions and ratings from Google Places";
-    if (!places.length) showToast("No Google Places results found nearby. Try another location.");
-  } catch (error) {
-    console.error("Google Places search failed.", error);
-    showToast("Google Places couldn't find results. Check that Places API (New) is enabled.");
+    const response = await fetch(url, { headers: { Accept: "application/json" }, signal: controller.signal });
+    if (!response.ok) throw new Error(`Nearby search service returned ${response.status}.`);
+    return await response.json();
+  } finally {
+    clearTimeout(timeout);
   }
+}
+async function resolveLocation(query) {
+  const coordinates = query.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (coordinates) {
+    const lat = Number(coordinates[1]);
+    const lng = Number(coordinates[2]);
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error("Enter valid coordinates, such as 40.7, -74.0.");
+    return { lat, lng, label: query };
+  }
+  const url = new URL("https://nominatim.openstreetmap.org/search");
+  url.search = new URLSearchParams({ format: "jsonv2", limit: "1", q: query });
+  const matches = await fetchNearbyJson(url);
+  if (!matches.length) throw new Error("We couldn't find that location. Try a nearby city or address.");
+  return { lat: Number(matches[0].lat), lng: Number(matches[0].lon), label: matches[0].display_name };
+}
+function distanceKm(start, end) {
+  const radians = (degrees) => degrees * Math.PI / 180;
+  const latDelta = radians(end.lat - start.lat);
+  const lngDelta = radians(end.lng - start.lng);
+  const value = Math.sin(latDelta / 2) ** 2
+    + Math.cos(radians(start.lat)) * Math.cos(radians(end.lat)) * Math.sin(lngDelta / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+}
+function photonPlace(feature, center, category, index) {
+  const properties = feature.properties || {};
+  const coordinates = feature.geometry?.coordinates;
+  if (!coordinates || !Number.isFinite(coordinates[0]) || !Number.isFinite(coordinates[1])) return null;
+  const location = { lat: Number(coordinates[1]), lng: Number(coordinates[0]) };
+  const distance = distanceKm(center, location);
+  if (distance > nearbyRadiusKm) return null;
+  const name = properties.name?.trim();
+  if (!name) return null;
+  const city = properties.city || properties.locality || properties.district || properties.county;
+  const street = [properties.housenumber, properties.street].filter(Boolean).join(" ");
+  const address = [[street, city].filter(Boolean).join(", "), `${distance.toFixed(1)} km away`].filter(Boolean).join(" · ");
+  const id = `osm-${properties.osm_type || "place"}-${properties.osm_id || `${location.lat}-${location.lng}`}`;
+  return {
+    id,
+    name,
+    category: category.category,
+    address: address || "Nearby",
+    rating: 0,
+    reviews: 0,
+    price: null,
+    open: null,
+    close: null,
+    openNow: null,
+    busiest: "Check with the venue",
+    image: demoPlaces[index % demoPlaces.length].image,
+    description: `${name} is listed as a nearby ${category.category.toLowerCase()} on OpenStreetMap. Confirm current details with the venue before setting out.`,
+    highlights: ["📍 OpenStreetMap listing", `📏 ${distance.toFixed(1)} km away`, "ℹ Confirm hours and entry with the venue"],
+    location,
+    group: "any",
+    maxPeople: null,
+    osm: true,
+  };
+}
+async function loadNearbyPlaces(center) {
+  const latPadding = nearbyRadiusKm / 111.32;
+  const longitudeScale = Math.max(Math.cos(center.lat * Math.PI / 180), 0.15);
+  const lngPadding = nearbyRadiusKm / (111.32 * longitudeScale);
+  const bbox = [
+    Math.max(-180, center.lng - lngPadding),
+    Math.max(-90, center.lat - latPadding),
+    Math.min(180, center.lng + lngPadding),
+    Math.min(90, center.lat + latPadding),
+  ].join(",");
+  const searches = nearbyCategories.map(async (category) => {
+    const url = new URL("https://photon.komoot.io/api/");
+    url.search = new URLSearchParams({
+      q: category.query,
+      lat: String(center.lat),
+      lon: String(center.lng),
+      limit: "10",
+      bbox,
+      osm_tag: category.tag,
+    });
+    return { category, result: await fetchNearbyJson(url) };
+  });
+  const outcomes = await Promise.allSettled(searches);
+  const successful = outcomes.filter((outcome) => outcome.status === "fulfilled");
+  const failures = outcomes.filter((outcome) => outcome.status === "rejected");
+  failures.forEach((outcome) => console.warn("A nearby place category could not be loaded.", outcome.reason));
+  if (!successful.length) throw new Error("Nearby places are temporarily unavailable. Please try again.");
+  const unique = new Map();
+  successful.forEach((outcome, categoryIndex) => {
+    outcome.value.result.features?.forEach((feature, index) => {
+      const place = photonPlace(feature, center, outcome.value.category, categoryIndex + index);
+      if (place) unique.set(place.id, place);
+    });
+  });
+  nearbyPlaces = Array.from(unique.values()).sort((a, b) => distanceKm(center, a.location) - distanceKm(center, b.location));
+  renderPlaces();
+  $("#placeSubheading").textContent = `${nearbyPlaces.length} nearby places from OpenStreetMap · Within ${nearbyRadiusKm} km`;
+  if (failures.length) showToast(`Found ${nearbyPlaces.length} places; some categories couldn't be loaded.`);
+  else if (nearbyPlaces.length) showToast(`Found ${nearbyPlaces.length} nearby places.`);
+  else showToast(`No named tourist places found within ${nearbyRadiusKm} km.`);
 }
 
 function openPlace(id) {
@@ -522,13 +582,15 @@ function openPlace(id) {
     <img class="modal-image" src="${escapeHtml(place.image)}" alt="${escapeHtml(place.name)}" />
     <div class="modal-copy">
       <span class="eyebrow">${escapeHtml(place.category || "A place to explore")}</span>
-      <div class="modal-title-line"><h2 id="modalTitle">${escapeHtml(place.name)}</h2><span class="rating"><span class="star">★</span>${Number(place.rating || 0).toFixed(1)} <span class="muted">(${Number(place.reviews || 0).toLocaleString()})</span></span></div>
+      <div class="modal-title-line"><h2 id="modalTitle">${escapeHtml(place.name)}</h2><span class="rating">${
+        Number(place.rating || 0) > 0
+          ? `<span class="star">★</span>${Number(place.rating).toFixed(1)} <span class="muted">(${Number(place.reviews || 0).toLocaleString()})</span>`
+          : `<span class="star">☆</span>New <span class="muted">(No reviews)</span>`
+      }</span></div>
       <p class="place-location">${escapeHtml(place.address || "Nearby")}</p>
       <p class="modal-description">${escapeHtml(place.description || "A lovely local place to explore.")}</p>
       <div class="modal-highlights">${(place.highlights || []).map((highlight) => `<span>${escapeHtml(highlight)}</span>`).join("")}</div>
-      <p class="modal-description">Visitors often enjoy visiting ${escapeHtml(place.busiest || "throughout the day")}. ${
-        place.google ? "Opening hours and ticket details can change; please confirm directly with the venue." : "Please check with the venue before setting out for the latest hours."
-      }</p>
+      <p class="modal-description">Visitor levels: ${escapeHtml(place.busiest || "not available")}. Opening hours and ticket details are not available for every listing, so please confirm directly with the venue before setting out.</p>
       <div class="modal-footer"><span class="ticket-price"><strong>${placePrice(place)}</strong> / person<br /><small>${open === null ? "Hours unavailable · Confirm with venue" : `${open ? "Open now" : "Closed now"} · ${open ? `Closes ${formatTime(place.close)}` : `Opens ${formatTime(place.open)}`}`}</small></span>
         ${visits.length ? `<button class="button button-light" id="reviewVisit">✎ Leave a review</button>` : ""}
         <button class="button button-dark" id="visitNow">Visit now <span>↗</span></button>
@@ -547,7 +609,6 @@ function mapsUrl(place) {
     const url = new URL("https://www.google.com/maps/dir/");
     url.searchParams.set("api", "1");
     url.searchParams.set("destination", `${place.location.lat},${place.location.lng}`);
-    if (place.google) url.searchParams.set("destination_place_id", place.id);
     return url.toString();
   }
   const searchLocation = readStore("tripcom_location", "");
@@ -683,8 +744,8 @@ function renderProfile() {
       <label>First name<input id="profileFirst" value="${escapeHtml(user.firstName || "")}" /></label><label>Last name<input id="profileLast" value="${escapeHtml(user.lastName || "")}" /></label>
       <label>Mobile number<input id="profileMobile" value="${escapeHtml(user.mobile || "")}" /></label><label>Email address<input value="${escapeHtml(user.email || "")}" disabled /></label>
       ${isOwner ? `<label class="wide">Business / place name<input id="profilePlaceName" value="${escapeHtml(owner.name || user.placeName || "")}" /></label><label class="wide">Place location<input id="profilePlaceLocation" value="${escapeHtml(owner.location || user.placeLocation || "")}" /></label>` : ""}
-    </div><div class="profile-actions"><button class="button button-dark" id="saveProfile">Save changes</button>${isOwner ? `<button class="button button-light" id="mapsKeyButton">Configure Google Maps</button>` : ""}</div>
-    ${isOwner ? `<div class="notice-box" style="margin-top:16px">This demo keeps account data in this browser. Add your Google Maps JavaScript API key here to show live Google Places results. Never use an unrestricted production key.</div>` : `<div class="notice-box" style="margin-top:16px">Your personal information is stored locally in this browser for this demo. Connect a secure authentication service before collecting real customer data.</div>`}
+    </div><div class="profile-actions"><button class="button button-dark" id="saveProfile">Save changes</button></div>
+    ${isOwner ? `<div class="notice-box" style="margin-top:16px">This demo keeps account and place details in this browser. Connect a secure backend before collecting real customer data.</div>` : `<div class="notice-box" style="margin-top:16px">Your personal information is stored locally in this browser for this demo. Connect a secure authentication service before collecting real customer data.</div>`}
     </section></div>`;
   $("#saveProfile").addEventListener("click", () => {
     const updated = { ...currentUser, firstName: $("#profileFirst").value.trim(), lastName: $("#profileLast").value.trim(), mobile: $("#profileMobile").value.trim() };
@@ -701,16 +762,6 @@ function renderProfile() {
     showToast("Your profile has been updated.");
     renderProfile();
   });
-  $("#mapsKeyButton")?.addEventListener("click", configureMapsKey);
-}
-function configureMapsKey() {
-  const current = readStore(STORAGE.mapsKey, "");
-  const value = window.prompt("Enter your Google Maps JavaScript API key (enable Maps JavaScript API and Places API (New)). Use a restricted key.", current);
-  if (value === null) return;
-  const key = value.trim();
-  if (!key) { localStorage.removeItem(STORAGE.mapsKey); googlePlaces = null; showToast("Google Maps key removed."); return; }
-  writeStore(STORAGE.mapsKey, key);
-  showToast("Google Maps key saved. Reload Trip.com to load live Google Places.");
 }
 
 function renderOwnerHome() {

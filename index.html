@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f0e7" />
+    <title>Trip.com — Find your next little adventure</title>
+    <link rel="preconnect" href="https://images.unsplash.com" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <section class="auth-screen" id="authScreen">
+      <div class="auth-art">
+        <div class="auth-art-copy">
+          <span class="eyebrow light">A little closer to somewhere lovely</span>
+          <h1>Make room<br />for wonder.</h1>
+          <p>Find the places worth remembering, right around the corner.</p>
+        </div>
+        <div class="art-caption"><span>✦</span> Your next story starts nearby</div>
+      </div>
+      <div class="auth-panel">
+        <div class="auth-brand"><span class="brand-mark">t.</span> Trip.com</div>
+        <div class="auth-content">
+          <div id="segmentView">
+            <span class="eyebrow">WELCOME TO TRIP.COM</span>
+            <h2>Every good trip<br />starts somewhere.</h2>
+            <p class="muted">Choose how you’d like to use Trip.com.</p>
+            <div class="segment-options">
+              <button class="segment-card" data-role="tourist">
+                <span class="segment-icon">⌖</span>
+                <span><strong>I’m here to explore</strong><small>Discover special places nearby</small></span>
+                <span class="arrow">↗</span>
+              </button>
+              <button class="segment-card" data-role="owner">
+                <span class="segment-icon">⌂</span>
+                <span><strong>I own a place</strong><small>Welcome visitors to your business</small></span>
+                <span class="arrow">↗</span>
+              </button>
+            </div>
+            <button class="text-button guest-button" id="guestButton">Take a look around first <span>→</span></button>
+          </div>
+
+          <div id="accountView" class="hidden">
+            <button class="back-button" id="backToSegments">← <span>Change account type</span></button>
+            <span class="eyebrow" id="accountEyebrow">YOUR NEXT ADVENTURE</span>
+            <h2 id="accountHeading">Welcome back.</h2>
+            <p class="muted" id="accountDescription">Sign in to pick up where you left off.</p>
+            <div class="auth-tabs" id="authTabs">
+              <button class="auth-tab active" data-mode="login">Log in</button>
+              <button class="auth-tab" data-mode="signup">Create account</button>
+            </div>
+            <form id="loginForm" class="form-stack">
+              <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required /></label>
+              <label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Your password" required /></label>
+              <button class="button button-dark full-button" type="submit">Log in <span>→</span></button>
+              <p class="form-note" id="loginNote" aria-live="polite"></p>
+            </form>
+            <form id="signupForm" class="form-stack hidden">
+              <div class="form-row">
+                <label>First name<input name="firstName" autocomplete="given-name" placeholder="First name" required /></label>
+                <label>Last name<input name="lastName" autocomplete="family-name" placeholder="Last name" required /></label>
+              </div>
+              <label>Mobile number<input name="mobile" type="tel" autocomplete="tel" placeholder="+1 555 000 0000" required /></label>
+              <label>Email address<input name="email" type="email" autocomplete="email" placeholder="you@example.com" required /></label>
+              <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required /></label>
+              <div id="ownerSignupFields" class="hidden">
+                <label>Place or business name<input name="placeName" placeholder="e.g. The Garden House" /></label>
+                <label>Place location<input name="placeLocation" placeholder="City, address or map location" /></label>
+              </div>
+              <button class="button button-dark full-button" type="submit">Continue to email verification <span>→</span></button>
+              <p class="form-note" id="signupNote" aria-live="polite"></p>
+            </form>
+            <form id="verifyForm" class="form-stack hidden">
+              <div class="verify-icon">✉</div>
+              <p class="verify-copy">Enter the 6-digit code sent to <strong id="verifyEmail"></strong>.</p>
+              <label>Verification code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required /></label>
+              <div class="demo-code hidden" id="demoCodeNotice"></div>
+              <button class="button button-dark full-button" type="submit">Verify &amp; create account <span>→</span></button>
+              <button class="text-button" type="button" id="editSignup">← Edit details</button>
+              <p class="form-note" id="verifyNote" aria-live="polite"></p>
+            </form>
+          </div>
+        </div>
+        <p class="auth-footnote">By continuing, you agree to our Terms and Privacy Policy.</p>
+      </div>
+    </section>
+
+    <div class="app-shell hidden" id="appShell">
+      <aside class="sidebar">
+        <a class="brand" href="#" aria-label="Trip.com home"><span class="brand-mark">t.</span> Trip.com</a>
+        <div class="sidebar-label">YOUR SPACE</div>
+        <nav class="side-nav" id="sideNav">
+          <button class="nav-link active" data-page="home"><span class="nav-icon">⌂</span>Home</button>
+          <button class="nav-link" data-page="streaks" id="streakNav"><span class="nav-icon">✳</span>My streaks</button>
+          <button class="nav-link" data-page="visited" id="visitedNav"><span class="nav-icon">♡</span>Places visited</button>
+          <button class="nav-link" data-page="profile"><span class="nav-icon">◉</span>My profile</button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="sidebar-tip">
+            <span class="tip-spark">✦</span>
+            <strong>Good things are closer than you think.</strong>
+            <small>Let curiosity lead the way.</small>
+          </div>
+          <button class="nav-link signout-link" id="signOut"><span class="nav-icon">↪</span>Sign out</button>
+        </div>
+      </aside>
+
+      <main class="main-area">
+        <header class="topbar">
+          <button class="mobile-menu" id="mobileMenu" aria-label="Open menu">☰</button>
+          <div class="topbar-spacer"></div>
+          <a class="topbar-brand" href="#">Trip.com</a>
+          <button class="profile-chip" id="profileChip">
+            <span class="avatar" id="avatarInitials">G</span>
+            <span class="profile-chip-name" id="headerName">Guest</span>
+            <span class="chevron">⌄</span>
+          </button>
+        </header>
+        <div class="page-content" id="pageContent"></div>
+      </main>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="modalBackdrop">
+      <section class="place-modal" id="placeModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"></section>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -470,6 +470,10 @@ async function fetchNearbyJson(url) {
     const response = await fetch(url, { headers: { Accept: "application/json" }, signal: controller.signal });
     if (!response.ok) throw new Error(`Nearby search service returned ${response.status}.`);
     return await response.json();
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("Nearby search timed out. Please try again.");
+    if (error instanceof TypeError) throw new Error("Could not reach the nearby search service. Please try again.");
+    throw error;
   } finally {
     clearTimeout(timeout);
   }
@@ -482,11 +486,15 @@ async function resolveLocation(query) {
     if (Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new Error("Enter valid coordinates, such as 40.7, -74.0.");
     return { lat, lng, label: query };
   }
-  const url = new URL("https://nominatim.openstreetmap.org/search");
-  url.search = new URLSearchParams({ format: "jsonv2", limit: "1", q: query });
+  const url = new URL("https://photon.komoot.io/api/");
+  url.search = new URLSearchParams({ lang: "en", limit: "1", q: query });
   const matches = await fetchNearbyJson(url);
-  if (!matches.length) throw new Error("We couldn't find that location. Try a nearby city or address.");
-  return { lat: Number(matches[0].lat), lng: Number(matches[0].lon), label: matches[0].display_name };
+  const feature = matches.features?.[0];
+  const coordinates = feature?.geometry?.coordinates;
+  if (!coordinates) throw new Error("We couldn't find that location. Try a nearby city or address.");
+  const properties = feature.properties || {};
+  const label = [properties.name, properties.city, properties.state, properties.country].filter(Boolean).join(", ");
+  return { lat: Number(coordinates[1]), lng: Number(coordinates[0]), label: label || query };
 }
 function distanceKm(start, end) {
   const radians = (degrees) => degrees * Math.PI / 180;
